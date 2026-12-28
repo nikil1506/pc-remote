@@ -1,0 +1,34 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org). The number matches `version` in
+`app/pubspec.yaml`, and releases from 1.3.0 on are tagged in git.
+
+## [1.4.0] - 2026-12-28
+
+### Added
+- **PC Voice** Quick Settings tile and home screen widget: the mic stays off until tapped.
+- The phone vibrates when it starts listening.
+
+## [1.3.0] - 2026-12-28
+
+First version in git.
+
+### Added
+- Restart button and "restart the PC" voice command.
+- Localhost-only dashboard for CPU, memory and recent commands.
+
+## [1.2.0] - 2026-12-28
+
+### Added
+- Hands-free mode with an offline wake phrase.
+
+## [1.1.0] - 2026-12-28
+
+### Added
+- Offline voice commands using Whisper and Ollama on the PC.
+- Optional Google Home support through Sinric Pro or openHAB.
+
+## [1.0.0] - 2026-12-27
+
+### Added
+- Switch between monitors and TV, and shut down the PC, from an Android app or web page.

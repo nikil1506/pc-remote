@@ -55,6 +55,9 @@ Turn on **Hands-free**, say "hey computer", wait for the beep, then say "TV mode
 "restart the PC", "shut down the PC" or "cancel". You can also tap **Speak a command**.
 The wake phrase can be changed in the app's settings.
 
+For a mic that stays off until you ask, leave Hands-free off and add the **PC Voice**
+Quick Settings tile or home screen widget. One tap opens the app already listening.
+
 After a phone reboot, open the app once to start listening again. Listening uses battery.
 
 ## Security

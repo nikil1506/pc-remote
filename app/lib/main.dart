@@ -127,6 +127,7 @@ class _HomeState extends State<Home> {
       );
       if (!mounted || _recorder != recorder) return;
       _listenTimer = Timer(const Duration(seconds: 5), _finishListening);
+      HapticFeedback.vibrate();
       setState(() => _message = 'Listening… tap again when done');
     } catch (e) {
       _discard();
