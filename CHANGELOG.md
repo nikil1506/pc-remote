@@ -3,6 +3,11 @@
 Versions follow [Semantic Versioning](https://semver.org). The number matches `version` in
 `app/pubspec.yaml`, and releases from 1.3.0 on are tagged in git.
 
+## [1.5.0] - 2026-12-28
+
+### Changed
+- The tile and widget now record in the background and speak the reply, without opening the app.
+
 ## [1.4.0] - 2026-12-28
 
 ### Added

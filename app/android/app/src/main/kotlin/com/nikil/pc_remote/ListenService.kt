@@ -15,9 +15,12 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.ToneGenerator
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.IBinder
 import android.speech.tts.TextToSpeech
 import android.util.Log
+import android.widget.Toast
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -27,12 +30,17 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * Hands-free mode. Listens on the phone, offline, for the wake phrase. Only the few seconds
- * spoken after it are sent to the PC (/api/voice); nothing else leaves the phone.
+ * Records voice commands in the background and sends them to the PC (/api/voice).
+ *
+ * Hands-free: listens on the phone, offline, for the wake phrase; only the few seconds spoken
+ * after it are sent. One-shot (tile and widget): records a single command, then stops, so the
+ * microphone is off the rest of the time.
  */
 class ListenService : Service() {
     companion object {
@@ -42,7 +50,10 @@ class ListenService : Service() {
         private const val NOTIFICATION = 1
         const val STOP = "com.nikil.pc_remote.STOP"
         const val CAPTURE = "com.nikil.pc_remote.CAPTURE"
+        const val ONCE = "com.nikil.pc_remote.ONCE"
+        private const val CANCEL = "com.nikil.pc_remote.CANCEL"
 
+        /** True while hands-free mode is on (not during a one-shot command). */
         @Volatile
         var running = false
 
@@ -70,23 +81,76 @@ class ListenService : Service() {
                 stopSelf()
             }
             CAPTURE -> captureRequested = true
-            else -> if (!active) begin()
+            CANCEL -> stopSelf()
+            // Hands-free already holds the mic. A second tap during a one-shot changes nothing.
+            ONCE -> if (running) captureRequested = true else if (!active) beginOnce()
+            else -> if (!running) {
+                if (active) { // hands-free was switched on during a one-shot
+                    active = false
+                    worker?.join(2000)
+                }
+                begin()
+            }
         }
         return START_NOT_STICKY // Android does not allow restarting the mic from the background
     }
 
-    private fun begin() {
+    private fun goForeground(text: String, oneShot: Boolean) {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Hands-free listening", NotificationManager.IMPORTANCE_LOW)
         )
-        val starting = notification("Starting…")
+        val starting = notification(text, oneShot)
         if (Build.VERSION.SDK_INT >= 30) {
             startForeground(NOTIFICATION, starting, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         } else {
             startForeground(NOTIFICATION, starting)
         }
+    }
+
+    /** Records one command and stops. Needs no speech model on the phone. */
+    private fun beginOnce() {
+        goForeground("Listening…", oneShot = true)
+        active = true
+        val ready = CountDownLatch(1)
+        tts?.shutdown()
+        tts = TextToSpeech(this) { ready.countDown() }
+        worker = Thread {
+            var record: AudioRecord? = null
+            val beeper = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
+            try {
+                record = microphone().apply { startRecording() }
+                beep(beeper, record)
+                val audio = command(record, 200.0)
+                if (audio != null && active) {
+                    show("Thinking…", oneShot = true)
+                    val reply = send(audio)
+                    ready.await(3, TimeUnit.SECONDS) // speech engine start-up
+                    toast(reply)
+                    say(reply, record)
+                } else if (active) {
+                    toast("I didn't hear anything")
+                }
+            } catch (e: Exception) {
+                Log.e("PCRemote", "Command failed", e)
+                toast("Couldn't use the microphone")
+            } finally {
+                record?.release()
+                beeper.release()
+                // Unless hands-free took over in the meantime, we are done.
+                Handler(Looper.getMainLooper()).post { if (!running) stopSelf() }
+            }
+        }.apply { start() }
+    }
+
+    private fun toast(text: String) = Handler(Looper.getMainLooper()).post {
+        Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
+    }
+
+    private fun begin() {
+        goForeground("Starting…", oneShot = false)
         active = true
         running = true
+        tts?.shutdown()
         tts = TextToSpeech(this) {}
         StorageService.unpack(this, "model-en-us", "model", { loaded ->
             if (!active) {
@@ -101,12 +165,13 @@ class ListenService : Service() {
         })
     }
 
-    private fun notification(text: String): Notification {
+    private fun notification(text: String, oneShot: Boolean = false): Notification {
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE
         )
         val stop = PendingIntent.getService(
-            this, 1, Intent(this, ListenService::class.java).setAction(STOP),
+            this, if (oneShot) 3 else 1,
+            Intent(this, ListenService::class.java).setAction(if (oneShot) CANCEL else STOP),
             PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, CHANNEL)
@@ -115,27 +180,37 @@ class ListenService : Service() {
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Stop listening", stop).build())
+            .addAction(Notification.Action.Builder(null, if (oneShot) "Cancel" else "Stop listening", stop).build())
             .build()
     }
 
-    private fun show(text: String) =
-        getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(text))
+    private fun show(text: String, oneShot: Boolean = false) =
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION, notification(text, oneShot))
 
     @SuppressLint("MissingPermission") // the app asks before starting the service
-    private fun listen(model: Model) {
+    private fun microphone(): AudioRecord {
         val minimum = AudioRecord.getMinBufferSize(
             RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
         )
+        return AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT, max(minimum, RATE * 2)
+        )
+    }
+
+    private fun beep(beeper: ToneGenerator, record: AudioRecord) {
+        beeper.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
+        skip(record, 3) // don't record our own beep
+    }
+
+    private fun listen(model: Model) {
         var record: AudioRecord? = null
         var recognizer: Recognizer? = null
         val beeper = ToneGenerator(AudioManager.STREAM_MUSIC, 80)
         try {
             val wake = phrase
-            record = AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE, AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT, max(minimum, RATE * 2)
-            )
+            record = microphone()
             // Restricting the vocabulary to the phrase keeps this light and accurate.
             val grammar = "[${JSONObject.quote(wake)}, \"[unk]\"]"
             recognizer = Recognizer(model, RATE.toFloat(), grammar)
@@ -154,8 +229,7 @@ class ListenService : Service() {
                 }
                 captureRequested = false
                 show("Listening…")
-                beeper.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
-                skip(record, 3) // don't record our own beep
+                beep(beeper, record)
                 val audio = command(record, noise)
                 if (audio != null && active) {
                     show("Thinking…")

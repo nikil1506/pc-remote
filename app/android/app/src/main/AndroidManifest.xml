@@ -84,6 +84,12 @@
             android:name=".ListenService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+        <activity
+            android:name=".QuickListenActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <service
             android:name=".VoiceTileService"
             android:label="PC Voice"

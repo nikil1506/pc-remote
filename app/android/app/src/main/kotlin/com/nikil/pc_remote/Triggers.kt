@@ -14,11 +14,11 @@ import android.widget.RemoteViews
 
 /*
  * One-tap ways to speak a command. The microphone stays off until one is tapped.
- * Both open the app through the "PC Voice" alias, which starts it listening.
+ * Neither opens the app: the command is recorded and sent in the background.
  */
 
 private fun voiceIntent(context: Context) = Intent()
-    .setComponent(ComponentName(context, "${context.packageName}.PcVoice"))
+    .setComponent(ComponentName(context, QuickListenActivity::class.java))
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
 private fun voicePendingIntent(context: Context) = PendingIntent.getActivity(
