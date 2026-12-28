@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PC Remote dashboard</title>
+<style>
+  :root { color-scheme:light dark; --page:#f9f9f7; --card:#fcfcfb; --ink:#0b0b0b; --muted:#52514e; --grid:#e1e0d9; --line:#2a78d6; --border:rgba(11,11,11,.10); }
+  @media (prefers-color-scheme:dark) { :root { --page:#0d0d0d; --card:#1a1a19; --ink:#fff; --muted:#c3c2b7; --grid:#2c2c2a; --line:#3987e5; --border:rgba(255,255,255,.10); } }
+  body { margin:0; padding:24px; background:var(--page); color:var(--ink); font:14px system-ui,sans-serif; }
+  main { max-width:900px; margin:auto; display:grid; gap:16px; }
+  h1 { font-size:20px; margin:0; } h2 { font-size:14px; margin:0 0 8px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
+  .row { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); }
+  .label, #status, th { color:var(--muted); } .value { font-size:26px; font-weight:600; }
+  svg { width:100%; height:140px; display:block; overflow:visible; }
+  svg text { fill:var(--muted); font-size:11px; }
+  .tip { color:var(--muted); min-height:1.3em; font-variant-numeric:tabular-nums; }
+  table { width:100%; border-collapse:collapse; } th, td { text-align:left; padding:6px 8px 6px 0; border-top:1px solid var(--grid); font-weight:400; }
+</style>
+</head>
+<body>
+<main>
+  <div><h1>PC Remote</h1><div id="status">Loading…</div></div>
+  <div class="row">
+    <div class="card"><div class="label">Server CPU (of whole processor)</div><div class="value" id="cpu">–</div></div>
+    <div class="card"><div class="label">Server memory (includes Whisper)</div><div class="value" id="memory">–</div></div>
+    <div class="card"><div class="label">Ollama memory</div><div class="value" id="ollama">–</div></div>
+    <div class="card"><div class="label">Language model</div><div class="value" id="model">–</div></div>
+  </div>
+  <div class="card"><h2>Server CPU, last 10 minutes (%)</h2><svg id="cpuChart"></svg><div class="tip"></div></div>
+  <div class="card"><h2>Server memory, last 10 minutes (MB)</h2><svg id="memChart"></svg><div class="tip"></div></div>
+  <div class="card"><h2>Recent commands</h2>
+    <table><thead><tr><th>Time</th><th>From</th><th>Command</th><th>Heard</th><th>Took</th></tr></thead><tbody id="events"></tbody></table>
+  </div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const clock = t => new Date(t * 1000).toLocaleTimeString();
+
+function chart(svg, samples, key, floor, format) {
+  const tip = svg.nextElementSibling;
+  if (samples.length < 2) { tip.textContent = 'Collecting samples…'; return; }
+  const W = svg.clientWidth, H = svg.clientHeight, L = 40, B = 18;
+  const max = Math.max(floor, ...samples.map(s => s[key])) * 1.15;
+  const end = samples.at(-1).time, start = end - 600;
+  const x = t => L + (t - start) / 600 * (W - L), y = v => (H - B) * (1 - v / max) + 4;
+  let out = '';
+  for (const v of [0, max / 2, max])
+    out += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${format(v)}</text>`;
+  out += `<text x="${L}" y="${H}">10 min ago</text><text x="${W}" y="${H}" text-anchor="end">now</text>`;
+  out += `<polyline fill="none" stroke="var(--line)" stroke-width="2" points="${samples.map(s => `${x(s.time)},${y(s[key])}`).join(' ')}"/>`;
+  out += '<circle r="4" fill="var(--line)" stroke="var(--card)" stroke-width="2" visibility="hidden"/>';
+  svg.innerHTML = out;
+  const dot = svg.querySelector('circle');
+  svg.onpointermove = e => {
+    const px = e.clientX - svg.getBoundingClientRect().left;
+    const s = samples.reduce((a, b) => Math.abs(x(b.time) - px) < Math.abs(x(a.time) - px) ? b : a);
+    dot.setAttribute('cx', x(s.time)); dot.setAttribute('cy', y(s[key])); dot.setAttribute('visibility', 'visible');
+    tip.textContent = `${clock(s.time)}: ${format(s[key])}`;
+  };
+  svg.onpointerleave = () => { dot.setAttribute('visibility', 'hidden'); tip.textContent = ''; };
+}
+
+async function refresh() {
+  try {
+    const d = await (await fetch('/api/dashboard')).json();
+    const last = d.samples.at(-1);
+    $('status').textContent = `Running for ${Math.floor(d.uptime / 3600)} h ${Math.floor(d.uptime / 60) % 60} min`;
+    if (last) {
+      $('cpu').textContent = last.cpu.toFixed(1) + '%';
+      $('memory').textContent = Math.round(last.memory) + ' MB';
+      $('ollama').textContent = Math.round(last.ollama) + ' MB';
+    }
+    $('model').textContent = d.models === null ? 'Ollama off' : d.models.join(', ') || 'Unloaded';
+    chart($('cpuChart'), d.samples, 'cpu', 1, v => v.toFixed(1));
+    chart($('memChart'), d.samples, 'memory', 100, v => Math.round(v));
+    $('events').replaceChildren(...d.events.map(e => {
+      const row = document.createElement('tr');
+      for (const text of [clock(e.time), e.from, e.command + (e.ok ? '' : ' (failed)'), e.heard, e.seconds == null ? '' : e.seconds.toFixed(1) + ' s'])
+        row.insertCell().textContent = text;
+      return row;
+    }));
+    if (!d.events.length) $('events').innerHTML = '<tr><td colspan="5">No commands since the server started.</td></tr>';
+  } catch {
+    $('status').textContent = "Can't reach the server.";
+  }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

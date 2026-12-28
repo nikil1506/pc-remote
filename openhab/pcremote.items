@@ -1,0 +1,3 @@
+Switch TVMode      "TV Mode"      { ga="Switch" }
+Switch MonitorMode "Monitor Mode" { ga="Switch" }
+Switch PC          "PC"           { ga="Switch" }

@@ -1,0 +1,32 @@
+// Google Home switches -> PC Remote server (server.py) on this PC.
+val base = "http://127.0.0.1:8765/api/"
+val headers = newHashMap("X-Pin" -> "PUT-PIN-HERE")
+
+rule "TV Mode"
+when Item TVMode received command
+then
+    val path = if (receivedCommand == ON) "tv" else "monitors"
+    sendHttpPostRequest(base + path, "text/plain", "", headers, 15000)
+    MonitorMode.postUpdate(if (receivedCommand == ON) OFF else ON)
+end
+
+rule "Monitor Mode"
+when Item MonitorMode received command ON
+then
+    sendHttpPostRequest(base + "monitors", "text/plain", "", headers, 15000)
+    TVMode.postUpdate(OFF)
+end
+
+rule "PC power"
+when Item PC received command
+then
+    // OFF starts the shutdown countdown; ON cancels it.
+    val path = if (receivedCommand == OFF) "shutdown" else "cancel"
+    sendHttpPostRequest(base + path, "text/plain", "", headers, 15000)
+end
+
+rule "PC is on when openHAB starts"
+when System started
+then
+    PC.postUpdate(ON)
+end

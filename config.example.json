@@ -1,0 +1,20 @@
+{
+  "port": 8765,
+  "pin": "",
+  "monitors": [
+    "First monitor name",
+    "Second monitor name"
+  ],
+  "tv": [
+    "TV name"
+  ],
+  "shutdown_delay_seconds": 15,
+  "ollama_model": "qwen3.5:2b",
+  "sinric": {
+    "app_key": "",
+    "app_secret": "",
+    "tv_id": "",
+    "monitors_id": "",
+    "pc_id": ""
+  }
+}

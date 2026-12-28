@@ -1,0 +1,17 @@
+# Personal settings and secrets
+config.json
+*.log
+local.properties
+
+# Builds and caches
+*.apk
+*.aab
+build/
+.dart_tool/
+.gradle/
+.kotlin/
+__pycache__/
+
+# Downloaded models
+/models/
+/app/android/app/src/main/assets/model-en-us/

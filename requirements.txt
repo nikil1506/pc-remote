@@ -1,0 +1,4 @@
+faster-whisper==1.2.1
+psutil
+# only for the optional Sinric Pro backup:
+sinricpro==6.0.0

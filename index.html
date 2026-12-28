@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111318">
+<title>PC Remote</title>
+<style>
+  body { margin:0; padding:32px 20px; background:#111318; color:#eef0f4; font:17px system-ui,sans-serif; }
+  main { max-width:420px; margin:auto; display:flex; flex-direction:column; gap:14px; }
+  h1 { font-size:22px; margin:0 0 8px; }
+  button, input { font:inherit; border-radius:14px; border:2px solid transparent; padding:22px; }
+  button { background:#23262f; color:inherit; font-weight:600; }
+  button:disabled { opacity:.5; }
+  button.on { border-color:#5b9dff; background:#1d2d4a; }
+  #off { background:#5a1f24; margin-top:28px; }
+  input { background:#23262f; color:inherit; text-align:center; }
+  #msg { min-height:1.4em; text-align:center; color:#aab0bd; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">PC Remote</h1>
+  <form id="login" hidden>
+    <input id="pin" inputmode="numeric" autocomplete="off" placeholder="PIN" maxlength="12">
+    <button>Connect</button>
+  </form>
+  <div id="controls" hidden style="display:flex;flex-direction:column;gap:14px">
+    <button id="monitors">🖥️ Monitors (extend)</button>
+    <button id="tv">📺 TV only</button>
+    <button id="restart">↻ Restart PC</button>
+    <button id="off">⏻ Shut down PC</button>
+    <button id="cancel" hidden>Cancel</button>
+  </div>
+  <div id="msg"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const say = text => $('msg').textContent = text;
+let pin = localStorage.getItem('pin') || '';
+
+async function api(path, method = 'GET') {
+  let res;
+  try {
+    res = await fetch('/api/' + path, { method, headers: { 'X-Pin': pin }, signal: AbortSignal.timeout(20000) });
+  } catch {
+    throw new Error("Can't reach the PC. Is it on, and are you on home Wi-Fi?");
+  }
+  const data = await res.json();
+  if (res.status === 401) showLogin();
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+
+function showLogin() { $('login').hidden = false; $('controls').hidden = true; }
+
+async function refresh() {
+  if (!pin) return showLogin();
+  try {
+    const s = await api('status');
+    $('login').hidden = true;
+    $('controls').hidden = false;
+    $('title').textContent = s.pc;
+    $('monitors').classList.toggle('on', s.mode === 'monitors');
+    $('tv').classList.toggle('on', s.mode === 'tv');
+    say('');
+  } catch (e) { say(e.message); }
+}
+
+async function run(button, work) {
+  button.disabled = true;
+  try { await work(); } catch (e) { say(e.message); }
+  button.disabled = false;
+}
+
+for (const id of ['monitors', 'tv']) {
+  $(id).onclick = () => run($(id), async () => {
+    say('Switching…');
+    await api(id, 'POST');
+    await new Promise(r => setTimeout(r, 1500));
+    await refresh();
+  });
+}
+
+function power(button, action, question, doing) {
+  if (!confirm(question)) return;
+  run(button, async () => {
+    const r = await api(action, 'POST');
+    $('cancel').hidden = false;
+    say(`${doing} in ${r.delay} seconds`);
+    setTimeout(() => $('cancel').hidden = true, r.delay * 1000);
+  });
+}
+$('off').onclick = () => power($('off'), 'shutdown', 'Shut down the PC?', 'Shutting down');
+$('restart').onclick = () => power($('restart'), 'restart', 'Restart the PC?', 'Restarting');
+
+$('cancel').onclick = () => run($('cancel'), async () => {
+  await api('cancel', 'POST');
+  $('cancel').hidden = true;
+  say('Cancelled');
+});
+
+$('login').onsubmit = e => {
+  e.preventDefault();
+  pin = $('pin').value.trim();
+  localStorage.setItem('pin', pin);
+  refresh();
+};
+
+document.addEventListener('visibilitychange', () => document.hidden || refresh());
+refresh();
+</script>
+</body>
+</html>

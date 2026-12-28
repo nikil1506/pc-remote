@@ -1,0 +1,79 @@
+# PC Remote
+
+Control a Windows PC from an Android phone over your home network: switch between monitors and TV,
+restart, shut down, and use voice commands that run without the internet.
+
+## What it does
+
+- **Display switching:** extend across your monitors, or show the TV only.
+- **Power:** restart or shut down, with a 15 second window to cancel.
+- **Offline voice:** the phone spots a wake phrase (Vosk); the PC transcribes the command (Whisper)
+  and, for loosely worded requests, asks a local Ollama model.
+- **Dashboard:** CPU, memory and recent commands at `http://localhost:8765/dashboard` (this PC only).
+- **Web page:** the same buttons in any phone browser.
+
+## Requirements
+
+Windows 10 or 11, Python 3.10+, [Ollama](https://ollama.com), and for the app, Flutter with the
+Android SDK and Java 17. An arm64 Android phone.
+
+## Set up the PC
+
+```powershell
+python -m pip install -r requirements.txt
+ollama pull qwen3.5:2b
+python -c "from faster_whisper import WhisperModel; WhisperModel('small.en', download_root='models')"
+copy config.example.json config.json
+python -c "import display; print(display.list_displays())"
+```
+
+Put your display names from the last command into `monitors` and `tv` in `config.json`.
+Leave `pin` empty to have one generated on first start. Then run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File setup.ps1
+```
+
+It starts the server now and at each sign-in, adds a firewall rule for your local subnet (admin
+prompt), and prints the address and PIN.
+
+## Build the app
+
+```powershell
+powershell -ExecutionPolicy Bypass -File get-model.ps1
+cd app
+flutter build apk --release --split-per-abi
+```
+
+Install `app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` on the phone, then enter the
+address and PIN. The release build is signed with a debug key: fine for personal use, not for
+publishing to a store.
+
+## Voice commands
+
+Turn on **Hands-free**, say "hey computer", wait for the beep, then say "TV mode", "monitor mode",
+"restart the PC", "shut down the PC" or "cancel". You can also tap **Speak a command**.
+The wake phrase can be changed in the app's settings.
+
+After a phone reboot, open the app once to start listening again. Listening uses battery.
+
+## Security
+
+- Traffic is plain HTTP protected by a PIN. Use it only on a network you trust, and do not forward
+  the port to the internet.
+- The server accepts private network addresses only, and locks out repeated wrong PINs.
+- `config.json` holds your PIN and any keys. It is ignored by git.
+
+## Optional cloud voice (Google Home)
+
+Not needed for offline use. These send commands through third-party servers.
+
+- **Sinric Pro:** add three switches (TV Mode, Monitor Mode, PC) at sinric.pro and fill in `sinric`
+  in `config.json`.
+- **openHAB:** copy the files in `openhab/` into your openHAB `conf` folders, put your PIN in
+  `pcremote.rules`, and link myopenhab.org in Google Home.
+
+## Limits
+
+- You must be signed in to Windows for the server to run.
+- Tested on one PC with three displays; other setups may need changes.
