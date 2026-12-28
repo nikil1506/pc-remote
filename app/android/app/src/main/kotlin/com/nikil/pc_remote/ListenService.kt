@@ -175,7 +175,7 @@ class ListenService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
         return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_voice)
+            .setSmallIcon(R.drawable.tile_voice)
             .setContentTitle("PC Remote")
             .setContentText(text)
             .setContentIntent(open)

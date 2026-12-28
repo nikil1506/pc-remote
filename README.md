@@ -58,6 +58,9 @@ The wake phrase can be changed in the app's settings.
 For a mic that stays off until you ask, leave Hands-free off and add the **PC Voice**
 Quick Settings tile or home screen widget. One tap records a command in the background and speaks the reply.
 
+Each button (Monitors, TV, Restart, Shut down, Cancel) also has its own tile and widget, which
+work without opening the app. Restart and Shut down need a second tap.
+
 After a phone reboot, open the app once to start listening again. Listening uses battery.
 
 ## Security

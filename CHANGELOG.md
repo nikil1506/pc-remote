@@ -3,6 +3,15 @@
 Versions follow [Semantic Versioning](https://semver.org). The number matches `version` in
 `app/pubspec.yaml`, and releases from 1.3.0 on are tagged in git.
 
+## [1.6.0] - 2026-12-28
+
+### Added
+- Quick Settings tiles and home screen widgets for Monitors, TV, Restart, Shut down and Cancel.
+  Restart and Shut down need a second tap within 5 seconds.
+
+### Fixed
+- The voice tile and notification use a plain microphone icon, which Android can tint correctly.
+
 ## [1.5.0] - 2026-12-28
 
 ### Changed
