@@ -7,6 +7,7 @@ import 'package:record/record.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'wol.dart';
 
 const voice = MethodChannel('pc_remote/voice');
 
@@ -79,6 +80,12 @@ class _HomeState extends State<Home> {
   Future<void> _refresh() async {
     try {
       final status = await _api.call('status');
+      // Remember how to switch the PC on, for when it can't be asked.
+      final wake = status['wake'] as Map<String, dynamic>?;
+      if (wake != null) {
+        await _prefs!.setString('mac', wake['mac'] as String);
+        await _prefs!.setString('broadcast', wake['broadcast'] as String);
+      }
       if (!mounted) return;
       setState(() {
         _mode = status['mode'] as String?;
@@ -196,6 +203,36 @@ class _HomeState extends State<Home> {
     }
   }
 
+  Future<void> _turnOn() async {
+    final mac = _prefs?.getString('mac');
+    if (mac == null) {
+      setState(() => _message = 'Connect once while the PC is on first.');
+      return;
+    }
+    try {
+      await wakeOnLan(
+          mac, [_prefs!.getString('broadcast') ?? '255.255.255.255']);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _message = "Couldn't send. Are you on home Wi-Fi?");
+      }
+      return;
+    }
+    if (mounted) setState(() => _message = 'Wake signal sent. Waiting for the PC…');
+    for (var i = 0; i < 30; i++) {
+      await Future<void>.delayed(const Duration(seconds: 3));
+      if (!mounted) return;
+      try {
+        await _api.call('status');
+        return _refresh();
+      } on ApiError {
+        // Still starting up.
+      }
+    }
+    setState(() => _message =
+        "No answer yet. If the PC is on, sign in to Windows on it.");
+  }
+
   Future<void> _send(String action) async {
     if (_busy) return;
     setState(() {
@@ -309,6 +346,8 @@ class _HomeState extends State<Home> {
         _button('TV only', Icons.tv, () => _send('tv'),
             selected: _mode == 'tv'),
         const SizedBox(height: 24),
+        _button('Turn on PC', Icons.power, _turnOn,
+            color: Colors.green.shade900),
         _button('Restart PC', Icons.restart_alt,
             () => _confirm('restart', 'Restart the PC?', 'Restart'),
             color: Colors.orange.shade900),

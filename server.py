@@ -9,10 +9,12 @@ import subprocess
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import cloud
 import display
 import monitor
+import psutil
 import voice
 
 ROOT = Path(__file__).resolve().parent
@@ -43,14 +45,26 @@ def load_config():
 config = load_config()
 
 
-def status():
+def wake_info(local_ip):
+    """What a phone needs to switch this PC on again (Wake-on-LAN), for the adapter it reached."""
+    for addresses in psutil.net_if_addrs().values():
+        ipv4 = next((a for a in addresses if a.family == socket.AF_INET and a.address == local_ip), None)
+        mac = next((a.address for a in addresses if a.family == psutil.AF_LINK), None)
+        if ipv4 and ipv4.netmask and mac:
+            network = ipaddress.ip_network(f"{local_ip}/{ipv4.netmask}", strict=False)
+            return {"mac": mac, "broadcast": str(network.broadcast_address)}
+    return None
+
+
+def status(local_ip):
     displays = display.list_displays()
     active = {d["name"].lower() for d in displays if d["active"]}
     mode = None
     for key in ("monitors", "tv"):
         if active == {n.lower() for n in config[key]}:
             mode = key
-    return {"pc": socket.gethostname(), "mode": mode, "displays": displays}
+    return {"pc": socket.gethostname(), "mode": mode, "displays": displays,
+            "wake": wake_info(local_ip)}
 
 
 def shutdown_command(*args):
@@ -109,18 +123,26 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.local_client():
             return
-        if self.path in ("/dashboard", "/api/dashboard"):
+        url = urlsplit(self.path)
+        if url.path in ("/dashboard", "/api/dashboard", "/api/history", "/api/history/view"):
             if not self.on_this_pc():
                 return
-            if self.path == "/dashboard":
+            query = {key: values[0] for key, values in parse_qs(url.query).items()}
+            if url.path == "/dashboard":
                 self.reply(200, (ROOT / "dashboard.html").read_bytes(), "text/html; charset=utf-8")
+            elif url.path == "/api/history":
+                self.run_action(monitor.history)
+            elif url.path == "/api/history/view":
+                session = query.get("session")
+                self.run_action(lambda: monitor.view(
+                    query.get("day", ""), None if session is None else int(session)))
             else:
-                self.run_action(monitor.snapshot)
+                self.run_action(lambda: monitor.snapshot(int(query.get("span", 600))))
         elif self.path == "/":
             self.reply(200, (ROOT / "index.html").read_bytes(), "text/html; charset=utf-8")
         elif self.path == "/api/status":
             if self.allowed():
-                self.run_action(status)
+                self.run_action(lambda: status(self.connection.getsockname()[0]))
         else:
             self.reply(404, {"error": "Not found"})
 

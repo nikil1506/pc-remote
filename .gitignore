@@ -1,6 +1,7 @@
 # Personal settings and secrets
 config.json
 *.log
+/logs/
 local.properties
 
 # Builds and caches

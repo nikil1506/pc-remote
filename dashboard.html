@@ -8,7 +8,15 @@
   :root { color-scheme:light dark; --page:#f9f9f7; --card:#fcfcfb; --ink:#0b0b0b; --muted:#52514e; --grid:#e1e0d9; --line:#2a78d6; --border:rgba(11,11,11,.10); }
   @media (prefers-color-scheme:dark) { :root { --page:#0d0d0d; --card:#1a1a19; --ink:#fff; --muted:#c3c2b7; --grid:#2c2c2a; --line:#3987e5; --border:rgba(255,255,255,.10); } }
   body { margin:0; padding:24px; background:var(--page); color:var(--ink); font:14px system-ui,sans-serif; }
-  main { max-width:900px; margin:auto; display:grid; gap:16px; }
+  [hidden] { display:none !important; }
+  nav button, #days button { font:inherit; color:inherit; background:none; border:1px solid var(--border); border-radius:8px; cursor:pointer; }
+  nav button { padding:6px 16px; } nav button.on, #days button.on { border-color:var(--line); background:var(--card); font-weight:600; }
+  .split { display:grid; grid-template-columns:230px 1fr; gap:16px; align-items:start; }
+  .stack { display:grid; gap:16px; min-width:0; }
+  #days summary { cursor:pointer; padding:6px 0; font-weight:600; }
+  #days button { display:block; width:100%; text-align:left; padding:6px 10px; margin:0 0 6px; }
+  @media (max-width:700px) { .split { grid-template-columns:1fr; } }
+  main { max-width:1100px; margin:auto; display:grid; gap:16px; }
   h1 { font-size:20px; margin:0; } h2 { font-size:14px; margin:0 0 8px; }
   .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
   .row { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); }
@@ -22,34 +30,56 @@
 <body>
 <main>
   <div><h1>PC Remote</h1><div id="status">Loading…</div></div>
+  <nav><button id="liveTab">Live</button> <button id="historyTab">History</button></nav>
+  <div id="live" class="stack">
   <div class="row">
     <div class="card"><div class="label">Server CPU (of whole processor)</div><div class="value" id="cpu">–</div></div>
     <div class="card"><div class="label">Server memory (includes Whisper)</div><div class="value" id="memory">–</div></div>
     <div class="card"><div class="label">Ollama memory</div><div class="value" id="ollama">–</div></div>
     <div class="card"><div class="label">Language model</div><div class="value" id="model">–</div></div>
   </div>
-  <div class="card"><h2>Server CPU, last 10 minutes (%)</h2><svg id="cpuChart"></svg><div class="tip"></div></div>
-  <div class="card"><h2>Server memory, last 10 minutes (MB)</h2><svg id="memChart"></svg><div class="tip"></div></div>
-  <div class="card"><h2>Recent commands</h2>
+  <div><label>Show the last <select id="span">
+    <option value="600">10 minutes</option><option value="3600">hour</option><option value="86400">24 hours</option>
+  </select></label></div>
+  <div class="card"><h2>Server CPU (%)</h2><svg id="cpuChart"></svg><div class="tip"></div></div>
+  <div class="card"><h2>Server memory (MB)</h2><svg id="memChart"></svg><div class="tip"></div></div>
+  <div class="card"><h2>Commands (newest 200; all are saved in logs\commands.txt)</h2>
     <table><thead><tr><th>Time</th><th>From</th><th>Command</th><th>Heard</th><th>Took</th></tr></thead><tbody id="events"></tbody></table>
+  </div>
+  </div>
+  <div id="history" class="split" hidden>
+    <div class="card" id="days">Loading…</div>
+    <div class="stack">
+      <div class="card"><h2 id="title">Pick a day or a session</h2><div class="label" id="summary"></div></div>
+      <div class="card"><h2>Server CPU (%)</h2><svg id="pastCpu"></svg><div class="tip"></div></div>
+      <div class="card"><h2>Server memory (MB)</h2><svg id="pastMem"></svg><div class="tip"></div></div>
+      <div class="card"><h2>Commands</h2>
+        <table><thead><tr><th>Time</th><th>From</th><th>Command</th><th>Heard</th><th>Took</th></tr></thead><tbody id="pastEvents"></tbody></table>
+      </div>
+    </div>
   </div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
 const clock = t => new Date(t * 1000).toLocaleTimeString();
+const when = t => new Date(t * 1000).toLocaleString();
 
-function chart(svg, samples, key, floor, format) {
+function chart(svg, data, key, floor, format) {
+  const { samples, width, start } = data;
+  const span = Math.max(data.end - start, 60);
   const tip = svg.nextElementSibling;
-  if (samples.length < 2) { tip.textContent = 'Collecting samples…'; return; }
+  if (samples.length < 2) { svg.innerHTML = ''; svg.onpointermove = null; tip.textContent = data.empty; return; }
+  tip.textContent = '';
   const W = svg.clientWidth, H = svg.clientHeight, L = 40, B = 18;
   const max = Math.max(floor, ...samples.map(s => s[key])) * 1.15;
-  const end = samples.at(-1).time, start = end - 600;
-  const x = t => L + (t - start) / 600 * (W - L), y = v => (H - B) * (1 - v / max) + 4;
+  const x = t => L + (t - start) / span * (W - L), y = v => (H - B) * (1 - v / max) + 4;
   let out = '';
   for (const v of [0, max / 2, max])
     out += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${format(v)}</text>`;
-  out += `<text x="${L}" y="${H}">10 min ago</text><text x="${W}" y="${H}" text-anchor="end">now</text>`;
-  out += `<polyline fill="none" stroke="var(--line)" stroke-width="2" points="${samples.map(s => `${x(s.time)},${y(s[key])}`).join(' ')}"/>`;
+  out += `<text x="${L}" y="${H}">${clock(start)}</text><text x="${W}" y="${H}" text-anchor="end">${clock(data.end)}</text>`;
+  // Break the line where the server was not running.
+  const d = samples.map((s, i) => `${i && s.time - samples[i - 1].time < width * 3 ? 'L' : 'M'}${x(s.time)},${y(s[key])}`).join('');
+  out += `<path fill="none" stroke="var(--line)" stroke-width="2" d="${d}"/>`;
   out += '<circle r="4" fill="var(--line)" stroke="var(--card)" stroke-width="2" visibility="hidden"/>';
   svg.innerHTML = out;
   const dot = svg.querySelector('circle');
@@ -62,9 +92,19 @@ function chart(svg, samples, key, floor, format) {
   svg.onpointerleave = () => { dot.setAttribute('visibility', 'hidden'); tip.textContent = ''; };
 }
 
+function fill(body, events, none) {
+  body.replaceChildren(...events.map(e => {
+    const row = document.createElement('tr');
+    for (const text of [when(e.time), e.from, e.command + (e.ok ? '' : ' (failed)'), e.heard, e.seconds == null ? '' : e.seconds.toFixed(1) + ' s'])
+      row.insertCell().textContent = text;
+    return row;
+  }));
+  if (!events.length) body.insertRow().insertCell().textContent = none;
+}
+
 async function refresh() {
   try {
-    const d = await (await fetch('/api/dashboard')).json();
+    const d = await (await fetch('/api/dashboard?span=' + $('span').value)).json();
     const last = d.samples.at(-1);
     $('status').textContent = `Running for ${Math.floor(d.uptime / 3600)} h ${Math.floor(d.uptime / 60) % 60} min`;
     if (last) {
@@ -73,21 +113,73 @@ async function refresh() {
       $('ollama').textContent = Math.round(last.ollama) + ' MB';
     }
     $('model').textContent = d.models === null ? 'Ollama off' : d.models.join(', ') || 'Unloaded';
-    chart($('cpuChart'), d.samples, 'cpu', 1, v => v.toFixed(1));
-    chart($('memChart'), d.samples, 'memory', 100, v => Math.round(v));
-    $('events').replaceChildren(...d.events.map(e => {
-      const row = document.createElement('tr');
-      for (const text of [clock(e.time), e.from, e.command + (e.ok ? '' : ' (failed)'), e.heard, e.seconds == null ? '' : e.seconds.toFixed(1) + ' s'])
-        row.insertCell().textContent = text;
-      return row;
-    }));
-    if (!d.events.length) $('events').innerHTML = '<tr><td colspan="5">No commands since the server started.</td></tr>';
+    d.empty = 'Collecting samples…';
+    chart($('cpuChart'), d, 'cpu', 1, v => v.toFixed(1));
+    chart($('memChart'), d, 'memory', 100, v => Math.round(v));
+    fill($('events'), d.events, 'No commands yet.');
   } catch {
     $('status').textContent = "Can't reach the server.";
   }
 }
-refresh();
-setInterval(refresh, 5000);
+// ---- History: days, with the server's sessions under each ----
+let selected = null; // { day, session }
+const length = seconds => seconds < 60 ? 'under 1 min'
+  : seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${(seconds / 3600).toFixed(1)} h`;
+const dayName = day => new Date(day + 'T12:00:00').toLocaleDateString(undefined,
+  { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
+
+async function loadDays() {
+  const { days } = await (await fetch('/api/history')).json();
+  $('days').replaceChildren(...days.map((d, i) => {
+    const box = document.createElement('details');
+    box.open = selected ? selected.day === d.day : i === 0;
+    box.appendChild(document.createElement('summary')).textContent =
+      `${dayName(d.day)} (${d.commands} command${d.commands === 1 ? '' : 's'})`;
+    const choices = [[null, 'Whole day']].concat(d.sessions.map(s => [s.id,
+      `${s.id ? '' : 'Unknown session, '}${clock(s.start)} · ${length(s.end - s.start)} · ${s.commands} cmd`]));
+    for (const [session, text] of choices) {
+      const button = box.appendChild(document.createElement('button'));
+      button.textContent = text;
+      button.onclick = () => show(d.day, session, button);
+    }
+    return box;
+  }));
+  if (!days.length) $('days').textContent = 'No history yet.';
+  else if (!selected) show(days[0].day, null, $('days').querySelector('button'));
+}
+
+async function show(day, session, button) {
+  selected = { day, session };
+  document.querySelectorAll('#days button').forEach(b => b.classList.toggle('on', b === button));
+  const d = await (await fetch(`/api/history/view?day=${day}` + (session === null ? '' : `&session=${session}`))).json();
+  $('title').textContent = `${dayName(day)}, ${session === null ? 'whole day' : 'one session'}`;
+  $('summary').textContent = [
+    d.end ? `${clock(d.start)} to ${clock(d.end)}` : 'Nothing recorded',
+    `${d.events.length} commands`,
+    d.average_cpu === null ? 'no CPU or memory readings' : `average CPU ${d.average_cpu.toFixed(1)}%, peak memory ${Math.round(d.peak_memory)} MB`,
+  ].join(' · ');
+  d.empty = 'No readings for this period.';
+  chart($('pastCpu'), d, 'cpu', 1, v => v.toFixed(1));
+  chart($('pastMem'), d, 'memory', 100, v => Math.round(v));
+  fill($('pastEvents'), d.events, 'No commands in this period.');
+}
+
+function tab(name) {
+  const past = name === 'history';
+  $('live').hidden = past;
+  $('history').hidden = !past;
+  $('liveTab').classList.toggle('on', !past);
+  $('historyTab').classList.toggle('on', past);
+  location.hash = name;
+  if (past) loadDays();
+  refresh(); // the header shows how long the server has been running
+}
+
+$('liveTab').onclick = () => tab('live');
+$('historyTab').onclick = () => tab('history');
+$('span').onchange = refresh;
+tab(location.hash === '#history' ? 'history' : 'live');
+setInterval(() => $('live').hidden || refresh(), 5000);
 </script>
 </body>
 </html>

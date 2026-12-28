@@ -14,7 +14,10 @@ import android.service.quicksettings.TileService
 import android.widget.RemoteViews
 import android.widget.Toast
 import org.json.JSONObject
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URL
 import kotlin.concurrent.thread
 
@@ -45,8 +48,35 @@ private fun toast(context: Context, text: String) = Handler(Looper.getMainLooper
 private fun question(action: String) =
     if (action == "shutdown") "Tap again to shut down the PC" else "Tap again to restart the PC"
 
+/** Wake-on-LAN. The PC is off, so this goes to the whole network rather than to the server. */
+private fun wake(context: Context): String {
+    val prefs = ListenService.prefs(context)
+    val mac = prefs.getString("flutter.mac", null)
+        ?: return "Open PC Remote once while the PC is on"
+    return try {
+        val address = mac.split('-', ':').map { it.toInt(16).toByte() }.toByteArray()
+        require(address.size == 6)
+        var packet = ByteArray(6) { 0xff.toByte() }
+        repeat(16) { packet += address }
+        val target = InetAddress.getByName(
+            prefs.getString("flutter.broadcast", null) ?: "255.255.255.255"
+        )
+        DatagramSocket().use { socket ->
+            socket.broadcast = true
+            repeat(3) {
+                socket.send(DatagramPacket(packet, packet.size, target, 9))
+                Thread.sleep(100)
+            }
+        }
+        "Wake signal sent"
+    } catch (e: Exception) {
+        "Couldn't send. Are you on home Wi-Fi?"
+    }
+}
+
 /** Sends one button press to the PC. Blocks, so call it off the main thread. */
 private fun send(context: Context, action: String): String {
+    if (action == "wake") return wake(context)
     val prefs = ListenService.prefs(context)
     val address = prefs.getString("flutter.address", null)
     val pin = prefs.getString("flutter.pin", null)
@@ -142,3 +172,5 @@ class ShutdownTile : ActionTile("shutdown")
 class ShutdownWidget : ActionWidget("shutdown", R.layout.widget_shutdown)
 class CancelTile : ActionTile("cancel")
 class CancelWidget : ActionWidget("cancel", R.layout.widget_cancel)
+class WakeTile : ActionTile("wake")
+class WakeWidget : ActionWidget("wake", R.layout.widget_wake)

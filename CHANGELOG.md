@@ -3,6 +3,16 @@
 Versions follow [Semantic Versioning](https://semver.org). The number matches `version` in
 `app/pubspec.yaml`, and releases from 1.3.0 on are tagged in git.
 
+## [1.8.0] - 2026-12-28
+
+There is no 1.7.0 release; that number was used by the early `wake-on-lan` branch.
+
+### Added
+- Dashboard history is saved to text files in `logs/` and survives restarts.
+- The charts can show the last 10 minutes, hour or 24 hours.
+- History tab: browse by day, and by server session within a day.
+- Turn on PC (Wake-on-LAN) button, Quick Settings tile and widget.
+
 ## [1.6.0] - 2026-12-28
 
 ### Added

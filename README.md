@@ -12,6 +12,22 @@ restart, shut down, and use voice commands that run without the internet.
 - **Dashboard:** CPU, memory and recent commands at `http://localhost:8765/dashboard` (this PC only).
 - **Web page:** the same buttons in any phone browser.
 
+## Dashboard history
+
+History is kept across restarts in tab-separated text files in `logs/`: `commands.txt` (every
+command, including what voice recognition heard), `sessions.txt` (server start times) and one `usage-YYYY-MM-DD.txt` per day. Nothing
+is deleted automatically; a full day of readings is under 1 MB. The folder is ignored by git.
+
+The dashboard's **History** tab lists days, with each run of the server under its day.
+
+## Turn the PC on (Wake-on-LAN)
+
+Enable Wake-on-LAN in the BIOS and on the wired network adapter in Windows. Open the app once
+while the PC is on so it learns the adapter's address; **Turn on PC** then works when it is off.
+The server starts at sign-in, so other buttons work only after Windows signs in. To have that happen
+after a wake, set up automatic sign-in with Microsoft's Sysinternals Autologon. Anyone who can reach
+the PC can then use it.
+
 ## Requirements
 
 Windows 10 or 11, Python 3.10+, [Ollama](https://ollama.com), and for the app, Flutter with the
