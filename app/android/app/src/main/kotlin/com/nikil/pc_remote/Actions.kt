@@ -96,6 +96,7 @@ private fun send(context: Context, action: String): String {
         else when (action) {
             "tv" -> "TV mode"
             "monitors" -> "Monitor mode"
+            "lock" -> "PC locked"
             "restart" -> "Restarting in ${reply.optInt("delay")} seconds"
             "shutdown" -> "Shutting down in ${reply.optInt("delay")} seconds"
             else -> "Cancelled"
@@ -174,3 +175,5 @@ class CancelTile : ActionTile("cancel")
 class CancelWidget : ActionWidget("cancel", R.layout.widget_cancel)
 class WakeTile : ActionTile("wake")
 class WakeWidget : ActionWidget("wake", R.layout.widget_wake)
+class LockTile : ActionTile("lock")
+class LockWidget : ActionWidget("lock", R.layout.widget_lock)

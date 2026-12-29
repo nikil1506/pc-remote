@@ -3,6 +3,12 @@
 Versions follow [Semantic Versioning](https://semver.org). The number matches `version` in
 `app/pubspec.yaml`, and releases from 1.3.0 on are tagged in git.
 
+## [1.9.0] - 2026-12-28
+
+### Added
+- Lock PC button, web page button, Quick Settings tile, widget and "lock the PC" voice command.
+  Screens can't be switched while the PC is locked.
+
 ## [1.8.0] - 2026-12-28
 
 There is no 1.7.0 release; that number was used by the early `wake-on-lan` branch.
