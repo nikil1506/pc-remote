@@ -317,6 +317,7 @@ class ListenService : Service() {
                 "shutdown" -> "Shutting down the PC"
                 "restart" -> "Restarting the PC"
                 "cancel" -> "Cancelled"
+                "lock" -> "PC locked"
                 else -> "Sorry, I didn't get that"
             }
         } catch (e: Exception) {

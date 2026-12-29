@@ -144,6 +144,8 @@ def switch_to(names, validate_only=False):
     if not validate_only:
         flags |= SDC_SAVE_TO_DATABASE
     err2 = user32.SetDisplayConfig(len(paths), paths, 0, None, flags)
+    if 5 in (err, err2):  # access denied: the lock screen owns the display
+        raise OSError("Unlock the PC to switch screens")
     if err2:
         raise OSError(f"Windows refused the display change (errors {err}, {err2})")
     return "new layout"

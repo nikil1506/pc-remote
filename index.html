@@ -31,6 +31,7 @@
   <div id="controls" hidden style="display:flex;flex-direction:column;gap:14px">
     <button id="monitors">🖥️ Monitors (extend)</button>
     <button id="tv">📺 TV only</button>
+    <button id="lock">🔒 Lock PC</button>
     <button id="restart">↻ Restart PC</button>
     <button id="off">⏻ Shut down PC</button>
     <button id="cancel" hidden>Cancel</button>
@@ -94,6 +95,10 @@ function power(button, action, question, doing) {
     setTimeout(() => $('cancel').hidden = true, r.delay * 1000);
   });
 }
+$('lock').onclick = () => run($('lock'), async () => {
+  await api('lock', 'POST');
+  say('PC locked');
+});
 $('off').onclick = () => power($('off'), 'shutdown', 'Shut down the PC?', 'Shutting down');
 $('restart').onclick = () => power($('restart'), 'restart', 'Restart the PC?', 'Restarting');
 

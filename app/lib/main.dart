@@ -194,6 +194,8 @@ class _HomeState extends State<Home> {
       _cancelTimer = Timer(Duration(seconds: delay), () => setState(() {}));
       final doing = action == 'restart' ? 'Restarting' : 'Shutting down';
       setState(() => _message = '$doing in $delay seconds');
+    } else if (action == 'lock') {
+      setState(() => _message = 'PC locked');
     } else if (action == 'cancel') {
       _cancelTimer?.cancel();
       setState(() => _message = 'Cancelled');
@@ -345,6 +347,7 @@ class _HomeState extends State<Home> {
             () => _send('monitors'), selected: _mode == 'monitors'),
         _button('TV only', Icons.tv, () => _send('tv'),
             selected: _mode == 'tv'),
+        _button('Lock PC', Icons.lock, () => _send('lock')),
         const SizedBox(height: 24),
         _button('Turn on PC', Icons.power, _turnOn,
             color: Colors.green.shade900),

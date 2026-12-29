@@ -1,4 +1,5 @@
 """PC Remote: lets a phone on the home network shut down this PC and switch displays."""
+import ctypes
 import hmac
 import ipaddress
 import json
@@ -65,6 +66,11 @@ def status(local_ip):
             mode = key
     return {"pc": socket.gethostname(), "mode": mode, "displays": displays,
             "wake": wake_info(local_ip)}
+
+
+def lock_pc():
+    if not ctypes.windll.user32.LockWorkStation():
+        raise OSError("Windows would not lock the PC")
 
 
 def shutdown_command(*args):
@@ -157,6 +163,7 @@ class Handler(BaseHTTPRequestHandler):
             # /g restarts and, where Windows allows it, signs back in so this server returns.
             "/api/restart": lambda: shutdown_command("/g", "/t", delay),
             "/api/cancel": lambda: shutdown_command("/a"),
+            "/api/lock": lambda: lock_pc(),
         }
         if self.path == "/api/voice":
             self.voice_command(actions)

@@ -12,10 +12,11 @@ import wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-ACTIONS = ("tv", "monitors", "shutdown", "restart", "cancel", "none")
+ACTIONS = ("tv", "monitors", "shutdown", "restart", "lock", "cancel", "none")
 # The model may only choose "shutdown" if one of these was actually said.
 SHUTDOWN_WORDS = re.compile(r"\b(shut|shutdown|power|off|bed|night)\b")
 RESTART_WORDS = re.compile(r"\b(restart|reboot)\b")
+LOCK_WORDS = re.compile(r"\block\b")
 _lock = threading.Lock()
 _whisper = None
 
@@ -45,7 +46,7 @@ def transcribe(audio):
     """WAV bytes to text."""
     segments, _ = _model().transcribe(
         read_wav(audio), language="en", vad_filter=True,
-        initial_prompt="TV mode. Monitor mode. Shut down the PC. Restart the PC. Cancel.")
+        initial_prompt="TV mode. Monitor mode. Shut down the PC. Restart the PC. Lock the PC. Cancel.")
     return " ".join(s.text.strip() for s in segments).strip()
 
 
@@ -65,6 +66,7 @@ def by_keywords(text):
         "monitors": r"(switch to |go to )?(the )?(monitor|monitors)( mode)?",
         "shutdown": r"(shut ?down|power off|turn off)( the| my)?( pc| computer)?",
         "restart": r"(restart|reboot)( the| my)?( pc| computer)?",
+        "lock": r"lock( the| my)?( pc| computer| screen)?",
     }
     for action, pattern in patterns.items():
         if re.fullmatch(f"(please )?{pattern}( please)?", words):
@@ -79,6 +81,7 @@ def by_ollama(text, model):
         "monitors: use the two desk monitors (work, gaming at the desk).\n"
         "shutdown: turn the whole PC off.\n"
         "restart: restart or reboot the PC.\n"
+        "lock: lock the screen without turning anything off.\n"
         "cancel: stop a pending shutdown or restart.\n"
         "none: anything else, or unclear. Turning off the TV is not shutdown.\n"
         f"Command: {json.dumps(text)}"
@@ -106,6 +109,8 @@ def understand(text, model):
         if action == "shutdown" and not SHUTDOWN_WORDS.search(text.lower()):
             action = "none"
         if action == "restart" and not RESTART_WORDS.search(text.lower()):
+            action = "none"
+        if action == "lock" and not LOCK_WORDS.search(text.lower()):
             action = "none"
     return action if action in ACTIONS else "none"
 
