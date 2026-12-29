@@ -3,7 +3,7 @@
 Versions follow [Semantic Versioning](https://semver.org). The number matches `version` in
 `app/pubspec.yaml`, and releases from 1.3.0 on are tagged in git.
 
-## [1.9.0] - unreleased
+## [1.9.0] - 2026-12-28
 
 ### Added
 - Lock PC button, web page button, Quick Settings tile, widget and "lock the PC" voice command.
