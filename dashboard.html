@@ -16,7 +16,10 @@
   #days summary { cursor:pointer; padding:6px 0; font-weight:600; }
   #days button { display:block; width:100%; text-align:left; padding:6px 10px; margin:0 0 6px; }
   @media (max-width:700px) { .split { grid-template-columns:1fr; } }
-  main { max-width:1100px; margin:auto; display:grid; gap:16px; }
+  main { max-width:1100px; margin:auto; display:grid; grid-template-columns:minmax(0,1fr); gap:16px; }
+  .scroll { overflow-x:auto; }
+  input, #login button { font:inherit; padding:10px 14px; border-radius:8px; border:1px solid var(--border); background:var(--card); color:inherit; }
+  @media (max-width:700px) { body { padding:12px; } .row { grid-template-columns:1fr 1fr; } .value { font-size:20px; } th, td { min-width:56px; } }
   h1 { font-size:20px; margin:0; } h2 { font-size:14px; margin:0 0 8px; }
   .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:14px 16px; }
   .row { display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); }
@@ -30,6 +33,10 @@
 <body>
 <main>
   <div><h1>PC Remote</h1><div id="status">Loading…</div></div>
+  <form id="login" hidden>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" maxlength="12">
+    <button>Show dashboard</button>
+  </form>
   <nav><button id="liveTab">Live</button> <button id="historyTab">History</button></nav>
   <div id="live" class="stack">
   <div class="row">
@@ -44,7 +51,7 @@
   <div class="card"><h2>Server CPU (%)</h2><svg id="cpuChart"></svg><div class="tip"></div></div>
   <div class="card"><h2>Server memory (MB)</h2><svg id="memChart"></svg><div class="tip"></div></div>
   <div class="card"><h2>Commands (newest 200; all are saved in logs\commands.txt)</h2>
-    <table><thead><tr><th>Time</th><th>From</th><th>Command</th><th>Heard</th><th>Took</th></tr></thead><tbody id="events"></tbody></table>
+    <div class="scroll"><table><thead><tr><th>Time</th><th>From</th><th>Command</th><th>Heard</th><th>Took</th></tr></thead><tbody id="events"></tbody></table></div>
   </div>
   </div>
   <div id="history" class="split" hidden>
@@ -54,7 +61,7 @@
       <div class="card"><h2>Server CPU (%)</h2><svg id="pastCpu"></svg><div class="tip"></div></div>
       <div class="card"><h2>Server memory (MB)</h2><svg id="pastMem"></svg><div class="tip"></div></div>
       <div class="card"><h2>Commands</h2>
-        <table><thead><tr><th>Time</th><th>From</th><th>Command</th><th>Heard</th><th>Took</th></tr></thead><tbody id="pastEvents"></tbody></table>
+        <div class="scroll"><table><thead><tr><th>Time</th><th>From</th><th>Command</th><th>Heard</th><th>Took</th></tr></thead><tbody id="pastEvents"></tbody></table></div>
       </div>
     </div>
   </div>
@@ -102,9 +109,26 @@ function fill(body, events, none) {
   if (!events.length) body.insertRow().insertCell().textContent = none;
 }
 
+// Other devices send the PIN, saved by the same key as the control page. The PC itself needs none.
+let locked = false;
+async function get(path) {
+  const res = await fetch(path, { headers: { 'X-Pin': localStorage.getItem('pin') || '' } });
+  const data = await res.json();
+  locked = res.status === 401 || res.status === 429;
+  $('login').hidden = !locked;
+  if (!res.ok) throw new Error(data.error);
+  return data;
+}
+$('login').onsubmit = e => {
+  e.preventDefault();
+  localStorage.setItem('pin', $('pin').value.trim());
+  locked = false;
+  tab(location.hash === '#history' ? 'history' : 'live');
+};
+
 async function refresh() {
   try {
-    const d = await (await fetch('/api/dashboard?span=' + $('span').value)).json();
+    const d = await get('/api/dashboard?span=' + $('span').value);
     const last = d.samples.at(-1);
     $('status').textContent = `Running for ${Math.floor(d.uptime / 3600)} h ${Math.floor(d.uptime / 60) % 60} min`;
     if (last) {
@@ -117,8 +141,9 @@ async function refresh() {
     chart($('cpuChart'), d, 'cpu', 1, v => v.toFixed(1));
     chart($('memChart'), d, 'memory', 100, v => Math.round(v));
     fill($('events'), d.events, 'No commands yet.');
-  } catch {
-    $('status').textContent = "Can't reach the server.";
+  } catch (e) {
+    $('status').textContent = e instanceof TypeError ? "Can't reach the server."
+      : locked && !localStorage.getItem('pin') ? 'Enter the PIN to see the dashboard.' : e.message;
   }
 }
 // ---- History: days, with the server's sessions under each ----
@@ -129,7 +154,7 @@ const dayName = day => new Date(day + 'T12:00:00').toLocaleDateString(undefined,
   { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' });
 
 async function loadDays() {
-  const { days } = await (await fetch('/api/history')).json();
+  const { days } = await get('/api/history');
   $('days').replaceChildren(...days.map((d, i) => {
     const box = document.createElement('details');
     box.open = selected ? selected.day === d.day : i === 0;
@@ -151,7 +176,7 @@ async function loadDays() {
 async function show(day, session, button) {
   selected = { day, session };
   document.querySelectorAll('#days button').forEach(b => b.classList.toggle('on', b === button));
-  const d = await (await fetch(`/api/history/view?day=${day}` + (session === null ? '' : `&session=${session}`))).json();
+  const d = await get(`/api/history/view?day=${day}` + (session === null ? '' : `&session=${session}`));
   $('title').textContent = `${dayName(day)}, ${session === null ? 'whole day' : 'one session'}`;
   $('summary').textContent = [
     d.end ? `${clock(d.start)} to ${clock(d.end)}` : 'Nothing recorded',
@@ -171,7 +196,7 @@ function tab(name) {
   $('liveTab').classList.toggle('on', !past);
   $('historyTab').classList.toggle('on', past);
   location.hash = name;
-  if (past) loadDays();
+  if (past) loadDays().catch(() => {}); // refresh() reports the problem
   refresh(); // the header shows how long the server has been running
 }
 
@@ -179,7 +204,8 @@ $('liveTab').onclick = () => tab('live');
 $('historyTab').onclick = () => tab('history');
 $('span').onchange = refresh;
 tab(location.hash === '#history' ? 'history' : 'live');
-setInterval(() => $('live').hidden || refresh(), 5000);
+// Stop asking after a wrong PIN, or the server would lock this phone out.
+setInterval(() => $('live').hidden || locked || refresh(), 5000);
 </script>
 </body>
 </html>

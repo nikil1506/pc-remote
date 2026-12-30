@@ -269,6 +269,16 @@ class _HomeState extends State<Home> {
     if (yes == true) await _send(action);
   }
 
+  /// Opens the PC's dashboard in the phone's browser, which asks for the PIN once.
+  Future<void> _dashboard() async {
+    if (_address.isEmpty) return _settings();
+    try {
+      await voice.invokeMethod('openUrl', 'http://$_address/dashboard');
+    } on PlatformException {
+      if (mounted) setState(() => _message = "Couldn't open a browser.");
+    }
+  }
+
   Future<void> _settings() async {
     final address = TextEditingController(text: _address);
     final pin = TextEditingController(text: _pin);
@@ -330,6 +340,10 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('PC Remote'), actions: [
+        IconButton(
+            tooltip: 'Dashboard',
+            onPressed: _dashboard,
+            icon: const Icon(Icons.bar_chart)),
         IconButton(onPressed: _settings, icon: const Icon(Icons.settings)),
       ]),
       body: ListView(padding: const EdgeInsets.all(20), children: [
