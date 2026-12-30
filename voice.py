@@ -6,7 +6,10 @@ import io
 import json
 import logging
 import re
+import shutil
+import subprocess
 import threading
+import time
 import urllib.request
 import wave
 from pathlib import Path
@@ -17,6 +20,11 @@ ACTIONS = ("tv", "monitors", "shutdown", "restart", "lock", "cancel", "none")
 SHUTDOWN_WORDS = re.compile(r"\b(shut|shutdown|power|off|bed|night)\b")
 RESTART_WORDS = re.compile(r"\b(restart|reboot)\b")
 LOCK_WORDS = re.compile(r"\block\b")
+# Polite words around a command that do not change its meaning.
+FILLER = re.compile(r"\b(please|kindly|hey|ok|okay|can you|could you|would you|will you|"
+                    r"go ahead and|for me|right now|now)\b")
+OBJECT = r"( (the|my|this))?( (pc|computer))"
+OLLAMA = "http://127.0.0.1:11434"
 _lock = threading.Lock()
 _whisper = None
 
@@ -59,19 +67,43 @@ def by_keywords(text):
         return None
     if re.search(r"\b(cancel|abort)\b", words):
         return "cancel"
-    if re.fullmatch(r"(please )?(turn|switch) off (the )?(tv|television)( please)?", words):
+    words = " ".join(FILLER.sub(" ", words).split())
+    if re.fullmatch(r"(turn|switch) (off (the )?(tv|television)|(the )?(tv|television) off)", words):
         return "monitors"
     patterns = {
         "tv": r"(switch to |go to )?(the )?(tv|television)( mode| only)?",
         "monitors": r"(switch to |go to )?(the )?(monitor|monitors)( mode)?",
-        "shutdown": r"(shut ?down|power off|turn off)( the| my)?( pc| computer)?",
-        "restart": r"(restart|reboot)( the| my)?( pc| computer)?",
-        "lock": r"lock( the| my)?( pc| computer| screen)?",
+        "shutdown": rf"(shut ?down|power off|turn off)({OBJECT})?|switch off{OBJECT}|"
+                    rf"(shut{OBJECT} down|(turn|switch|power){OBJECT} off)",
+        "restart": rf"(restart|reboot)({OBJECT})?",
+        "lock": r"lock( up)?( it|( (the|my|this))?( (pc|computer|screen|desktop))?)( up)?",
     }
     for action, pattern in patterns.items():
-        if re.fullmatch(f"(please )?{pattern}( please)?", words):
+        if re.fullmatch(pattern, words):
             return action
     return None
+
+
+def _ollama_running():
+    try:
+        with urllib.request.urlopen(f"{OLLAMA}/api/version", timeout=2):
+            return True
+    except OSError:
+        return False
+
+
+def start_ollama():
+    """Starts Ollama in the background if it is installed but not running."""
+    program = shutil.which("ollama")
+    if _ollama_running() or not program:
+        return
+    subprocess.Popen([program, "serve"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    for _ in range(20):
+        time.sleep(0.5)
+        if _ollama_running():
+            logging.info("Started Ollama")
+            return
 
 
 def by_ollama(text, model):
@@ -92,7 +124,7 @@ def by_ollama(text, model):
         "format": {"type": "object", "properties": {"action": {"enum": list(ACTIONS)}},
                    "required": ["action"]},
     }
-    request = urllib.request.Request("http://127.0.0.1:11434/api/generate",
+    request = urllib.request.Request(f"{OLLAMA}/api/generate",
                                      json.dumps(body).encode(), {"Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=60) as response:
         return json.loads(json.load(response)["response"])["action"]
@@ -102,6 +134,7 @@ def understand(text, model):
     action = by_keywords(text)
     if action is None:
         try:
+            start_ollama()
             action = by_ollama(text, model)
         except Exception:
             logging.exception("Ollama did not answer")
@@ -123,6 +156,7 @@ def warm_up(ollama_model):
         except Exception:
             logging.exception("Voice commands unavailable")
         try:
+            start_ollama()
             by_ollama("hello", ollama_model)
         except Exception:
             logging.info("Ollama not ready yet; it will load on first use")
