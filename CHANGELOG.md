@@ -3,7 +3,7 @@
 Versions follow [Semantic Versioning](https://semver.org). The number matches `version` in
 `app/pubspec.yaml`, and releases from 1.3.0 on are tagged in git.
 
-## [1.9.1] - unreleased
+## [1.9.1] - 2026-12-30
 
 ### Fixed
 - More ways of saying a command work without the language model, such as "turn the computer off",
