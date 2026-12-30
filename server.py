@@ -105,7 +105,8 @@ class Handler(BaseHTTPRequestHandler):
         if hmac.compare_digest(given.encode(), config["pin"].encode()):
             failures.pop(ip, None)
             return True
-        failures[ip] = (count + 1, time.time())
+        if given:  # asking without a PIN is not a guess
+            failures[ip] = (count + 1, time.time())
         self.reply(401, {"error": "Wrong PIN"})
         return False
 
@@ -116,27 +117,26 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(403, {"error": "Home network only"})
         return False
 
-    def on_this_pc(self):
-        """Dashboard only: a loopback connection that was addressed to localhost."""
+    def may_see_dashboard(self):
+        """Free on the PC itself; any other device needs the PIN."""
         port = self.server.server_port
         hosts = (f"localhost:{port}", f"127.0.0.1:{port}")
         if (ipaddress.ip_address(self.client_address[0]).is_loopback
                 and self.headers.get("Host") in hosts):
             return True
-        self.reply(403, {"error": "Open this on the PC itself, at http://localhost"})
-        return False
+        return self.allowed()
 
     def do_GET(self):
         if not self.local_client():
             return
         url = urlsplit(self.path)
-        if url.path in ("/dashboard", "/api/dashboard", "/api/history", "/api/history/view"):
-            if not self.on_this_pc():
+        if url.path == "/dashboard":  # the page holds no data; the calls below are protected
+            self.reply(200, (ROOT / "dashboard.html").read_bytes(), "text/html; charset=utf-8")
+        elif url.path in ("/api/dashboard", "/api/history", "/api/history/view"):
+            if not self.may_see_dashboard():
                 return
             query = {key: values[0] for key, values in parse_qs(url.query).items()}
-            if url.path == "/dashboard":
-                self.reply(200, (ROOT / "dashboard.html").read_bytes(), "text/html; charset=utf-8")
-            elif url.path == "/api/history":
+            if url.path == "/api/history":
                 self.run_action(monitor.history)
             elif url.path == "/api/history/view":
                 session = query.get("session")

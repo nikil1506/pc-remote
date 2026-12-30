@@ -2,6 +2,7 @@ package com.nikil.pc_remote
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -30,6 +31,12 @@ class MainActivity : FlutterActivity() {
                     "stopListening" -> {
                         stopService(service)
                         result.success(null)
+                    }
+                    "openUrl" -> try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.arguments as String)))
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("browser", e.message, null)
                     }
                     "captureNow" -> {
                         startService(service.setAction(ListenService.CAPTURE))

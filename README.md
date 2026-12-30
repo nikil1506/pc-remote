@@ -10,7 +10,9 @@ restart, shut down, and use voice commands that run without the internet.
   Screens can't be switched while the PC is locked.
 - **Offline voice:** the phone spots a wake phrase (Vosk); the PC transcribes the command (Whisper)
   and, for loosely worded requests, asks a local Ollama model.
-- **Dashboard:** CPU, memory and recent commands at `http://localhost:8765/dashboard` (this PC only).
+- **Dashboard:** CPU, memory and recent commands at `http://localhost:8765/dashboard`. From a phone
+  on the home network, open the same page on the PC's address (or tap the chart icon in the app) and
+  enter the PIN.
 - **Web page:** the same buttons in any phone browser.
 
 ## Dashboard history
