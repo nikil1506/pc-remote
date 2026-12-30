@@ -3,6 +3,13 @@
 Versions follow [Semantic Versioning](https://semver.org). The number matches `version` in
 `app/pubspec.yaml`, and releases from 1.3.0 on are tagged in git.
 
+## [1.9.1] - 2026-12-30
+
+### Fixed
+- More ways of saying a command work without the language model, such as "turn the computer off",
+  "shut the computer down", "lock it" and "can you lock my PC".
+- The server starts Ollama if it is installed but not running, so loosely worded commands work.
+
 ## [1.9.0] - 2026-12-28
 
 ### Added
