@@ -3,7 +3,7 @@
 Versions follow [Semantic Versioning](https://semver.org). The number matches `version` in
 `app/pubspec.yaml`, and releases from 1.3.0 on are tagged in git.
 
-## [1.10.0] - unreleased
+## [1.10.0] - 2026-12-30
 
 ### Changed
 - The dashboard can be opened from a phone on the home network, with the PIN. The PC itself still
